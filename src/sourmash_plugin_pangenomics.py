@@ -197,6 +197,42 @@ class Command_Classify(CommandLinePlugin):
         return classify_hashes_main(args)
 
 
+class Command_Singleton(CommandLinePlugin):
+    command = "pangenome_singleton"  # 'scripts <command>'
+    description = "remove all hashes that occur in more than one sketch"
+    usage = "pangenome_singleton <database> [ <database> ... ] -o <location>"  # output with no args/bad args as well as -h
+    epilog = epilog  # output with -h
+    formatter_class = argparse.RawTextHelpFormatter  # do not reformat multiline
+
+    def __init__(self, subparser):
+        super().__init__(subparser)
+        p = subparser
+        p.add_argument(
+            "databases",
+            metavar="SOURMASH_DATABASE",
+            help="One or more collections of sourmash signatures.",
+            nargs='+',
+        )
+        p.add_argument(
+            "-o",
+            "--output-location",
+            required=True,
+            help="location for output signatures",
+        )
+        p.add_argument(
+            "--save-stats",
+            help="location for stats/info output"
+        )
+        sourmash_utils.add_standard_minhash_args(p)
+
+    def main(self, args):
+        super().main(args)
+        return pangenome_singleton_main(args)
+
+
+
+
+
 #
 # pangenome_createdb
 #
@@ -659,3 +695,60 @@ def classify_hashes_main(args):
 
         count = counter_d.get(-1, 0)
         print(f"\t ...and {count} hashes are NOT IN the csv file")
+
+
+####
+
+
+def pangenome_singleton_main(args):
+    select_mh = sourmash_utils.create_minhash_from_args(args)
+
+    # load and count.
+    cnt = Counter()
+    n = 0
+    for filename in args.databases:
+        print(f"reading '{filename}'")
+        db = sourmash_utils.load_index_and_select(filename, select_mh)
+        for ss in db.signatures():
+            n += 1
+            if n % 1000 == 0:
+                print('...', n, filename)
+            mh = ss.minhash.flatten()
+            cnt.update(mh.hashes)
+    print(f'read {n} sketches.')
+
+    # calculate all non-singletons
+    nonsingletons = set()
+    for hashval, count in cnt.most_common():
+        if count < 2:
+            break
+        nonsingletons.add(hashval)
+
+    # print out stats
+    total_hashes = len(cnt)
+    total_singletons = len(cnt) - len(nonsingletons)
+
+    print(f'total hashes across all databases: {total_hashes}')
+    print(f'total singletons to be kept: {total_singletons} ({total_singletons / total_hashes * 100:.1f}%)')
+    
+    # remove non-singletons
+    
+    with SaveSignaturesToLocation(args.output_location) as save_sig:
+        n = 0
+        for filename in args.databases:
+            db = sourmash_utils.load_index_and_select(filename, select_mh)
+            for ss in db.signatures():
+                n += 1
+                if n % 1000 == 0:
+                    print('writing ...', n)
+
+                mh = ss.minhash
+                hashes = set(mh.hashes)
+                hashes -= nonsingletons
+                mh = mh.copy_and_clear()
+                mh.add_many(hashes)
+
+                ss = sourmash.SourmashSignature(mh, name=ss.name + ' singlehash')
+                save_sig.add(ss)
+
+    print(f"wrote {n} sketches to '{args.output_location}'")
