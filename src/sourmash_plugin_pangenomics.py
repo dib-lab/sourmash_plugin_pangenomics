@@ -15,6 +15,7 @@ import re
 import pprint
 from difflib import get_close_matches
 import gzip
+import json
 
 import sourmash
 import sourmash_utils
@@ -220,8 +221,8 @@ class Command_Singleton(CommandLinePlugin):
             help="location for output signatures",
         )
         p.add_argument(
-            "--save-stats",
-            help="location for stats/info output"
+            "--save-stats-json",
+            help="location for stats/info output in JSON"
         )
         sourmash_utils.add_standard_minhash_args(p)
 
@@ -730,6 +731,13 @@ def pangenome_singleton_main(args):
 
     print(f'total hashes across all databases: {total_hashes}')
     print(f'total singletons to be kept: {total_singletons} ({total_singletons / total_hashes * 100:.1f}%)')
+
+    if args.save_stats_json:
+        stats_d = dict(total_hashes=total_hashes,
+                       total_singletons=total_singletons,
+                       total_sketches=n)
+        with open(args.save_stats_json, 'wt') as fp:
+            json.dump(stats_d, fp)
     
     # remove non-singletons
     

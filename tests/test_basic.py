@@ -5,6 +5,7 @@ import os
 import pytest
 import collections
 from dataclasses import dataclass
+import json
 
 import sourmash
 import sourmash_tst_utils as utils
@@ -263,6 +264,7 @@ def test_createdb_6_xeno(runtmp):
 class FakeSingletonArgs:
     databases: list
     output_location: str
+    save_stats_json: str
 
     ksize: int = 21
     abund: bool = False
@@ -281,13 +283,20 @@ def test_singleton_1_basic(runtmp):
     print(db_path)
 
     outfile = runtmp.output('output.sig.zip')
+    statsoutfile = runtmp.output('stats.json')
 
     args = FakeSingletonArgs(databases=[db_path],
-                             output_location=outfile)
+                             output_location=outfile,
+                             save_stats_json=statsoutfile)
 
     pangenome_singleton_main(args)
 
     assert os.path.exists(outfile)
+    assert os.path.exists(statsoutfile)
 
     db = sourmash.load_file_as_index(outfile)
     assert len(db) == 91
+
+    with open(statsoutfile, 'rt') as fp:
+        x = json.load(fp)
+        assert x['total_sketches'] == 91
