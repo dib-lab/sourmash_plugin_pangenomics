@@ -12,6 +12,7 @@ from sourmash_tst_utils import SourmashCommandFailed
 
 
 from sourmash_plugin_pangenomics import pangenome_createdb_main
+from sourmash_plugin_pangenomics import pangenome_singleton_main
 
 
 def get_workflow_data(filename):
@@ -255,3 +256,38 @@ def test_createdb_6_xeno(runtmp):
         pangenome_createdb_main(args)
 
     assert e.value.code == -1
+
+
+# make a fake 'args' object to mimic argparse
+@dataclass
+class FakeSingletonArgs:
+    databases: list
+    output_location: str
+
+    ksize: int = 21
+    abund: bool = False
+    scaled: int = 1000
+    dna: bool = True
+    protein: bool = False
+    dayhoff: bool = False
+    hp: bool = False
+    skipm1n3: bool = False
+    skipm2n3: bool = False
+
+
+# can we get singleton to run?
+def test_singleton_1_basic(runtmp):
+    db_path = get_workflow_data('gtdb-rs214-agatha-k21.zip')
+    print(db_path)
+
+    outfile = runtmp.output('output.sig.zip')
+
+    args = FakeSingletonArgs(databases=[db_path],
+                             output_location=outfile)
+
+    pangenome_singleton_main(args)
+
+    assert os.path.exists(outfile)
+
+    db = sourmash.load_file_as_index(outfile)
+    assert len(db) == 91
